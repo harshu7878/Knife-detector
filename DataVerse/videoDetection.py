@@ -1,0 +1,63 @@
+from ultralytics import YOLO
+import cv2
+import time
+
+# -----------------------------
+# Load your YOLO model (custom or pretrained)
+# -----------------------------
+model = YOLO("yolo11n.pt")  # Replace with your custom trained model
+class_names = model.names
+
+# -----------------------------
+# Video source
+# -----------------------------
+video_path = r"C:\Users\vikra\Downloads\test3.mp4"
+cap = cv2.VideoCapture(video_path)
+if not cap.isOpened():
+    raise Exception(f"Could not open video: {video_path}")
+
+# -----------------------------
+# Detection loop
+# -----------------------------
+while True:
+    ret, frame = cap.read()
+    if not ret:
+        print("End of video.")
+        break
+
+    start_time = time.time()
+    results = model(frame, verbose=False)
+    detections = results[0].boxes
+
+    # Filter classes you want (person, knife, gun)
+    filtered = []
+    for box in detections:
+        cls_id = int(box.cls[0])
+        cls_name = class_names[cls_id].lower()
+        if cls_name in ["person", "knife", "gun"]:
+            filtered.append((box, cls_name))
+
+    # Draw boxes
+    annotated = frame.copy()
+    for box, name in filtered:
+        xyxy = box.xyxy[0].cpu().numpy().astype(int)
+        color = (0, 0, 255) if name == "knife" else (255, 0, 0) if name == "gun" else (0, 255, 0)
+        cv2.rectangle(annotated, (xyxy[0], xyxy[1]), (xyxy[2], xyxy[3]), color, 2)
+        cv2.putText(annotated, name, (xyxy[0], xyxy[1]-10),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
+
+    # Inference time
+    inference_time = (time.time() - start_time) * 1000
+    cv2.putText(annotated, f"Inference: {int(inference_time)}ms", (10, 30),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
+
+    # Show frame
+    cv2.imshow("Detection", annotated)
+
+    # Quit if 'q' pressed or window closed
+    if (cv2.waitKey(1) & 0xFF == ord('q')) or cv2.getWindowProperty("Detection", cv2.WND_PROP_VISIBLE) < 1:
+        print("Video closed manually.")
+        break
+
+cap.release()
+cv2.destroyAllWindows()
